@@ -7,6 +7,19 @@ if [[ "$(uname -s)" != "Darwin" ]]; then
   exit 1
 fi
 
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+WALLPAPER="$SCRIPT_DIR/../share/wallpaper.png"
+
+if [[ -f "$WALLPAPER" ]]; then
+  osascript - "$WALLPAPER" <<'APPLESCRIPT'
+on run argv
+  tell application "System Events" to set picture of every desktop to POSIX file (item 1 of argv)
+end run
+APPLESCRIPT
+else
+  echo "[WARN] Wallpaper not found: $WALLPAPER" >&2
+fi
+
 # Global UI: allow dragging windows by holding modifier keys.
 defaults write -g NSWindowShouldDragOnGesture -bool true
 # Global UI: make window resizing animations nearly instant.
