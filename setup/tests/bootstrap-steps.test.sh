@@ -14,8 +14,8 @@ import unittest
 ROOT = Path(sys.argv.pop(1))
 FISH = shutil.which('fish')
 assert FISH, 'fish is required'
-STEPS = ['brew', 'sketchybar-lua', 'sketchybar-fonts', 'theme', 'stow', 'macos', 'launchagents', 'profiles']
-DEFAULT_ACTIONS = ['brew', 'sketchybar-lua', 'sketchybar-fonts', 'theme', 'prepare-zprofile', 'stow', 'macos', 'launchagents']
+STEPS = ['brew', 'sketchybar-lua', 'sketchybar-fonts', 'theme', 'stow', 'macos', 'btt', 'launchagents', 'profiles']
+DEFAULT_ACTIONS = ['brew', 'sketchybar-lua', 'sketchybar-fonts', 'theme', 'prepare-zprofile', 'stow', 'macos', 'btt', 'launchagents']
 
 
 class BootstrapSteps(unittest.TestCase):
@@ -48,7 +48,7 @@ class BootstrapSteps(unittest.TestCase):
         for name, action in (
             ('install-sketchybar-lua.sh', 'sketchybar-lua'),
             ('install-sketchybar-fonts.sh', 'sketchybar-fonts'),
-            ('set-theme.sh', 'theme'), ('set-macos.sh', 'macos'),
+            ('set-theme.sh', 'theme'), ('set-macos.sh', 'macos'), ('set-btt.sh', 'btt'),
             ('prepare-zprofile.sh', 'prepare-zprofile'),
         ):
             self.stub(self.repo / 'setup' / name, self.record(action))
@@ -107,7 +107,7 @@ test "$FAIL_ACTION" != "profile:$argv[1]"
         self.assertEqual(actions, ['theme'])
 
     def test_missing_unselected_scripts_are_ignored(self):
-        for name in ('set-macos.sh', 'set-theme.sh', 'install-sketchybar-lua.sh', 'install-sketchybar-fonts.sh'):
+        for name in ('set-macos.sh', 'set-btt.sh', 'set-theme.sh', 'install-sketchybar-lua.sh', 'install-sketchybar-fonts.sh'):
             (self.repo / 'setup' / name).unlink()
         (self.repo / 'setup/launchagents/Makefile').unlink()
         actions, _ = self.run_bootstrap('--only', 'stow')

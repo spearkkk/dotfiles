@@ -8,7 +8,7 @@ set theme_colors "$common_home/.config/fish/conf.d/0010-theme-colors.fish"
 set logger "$common_home/.config/fish/conf.d/0011-logger.fish"
 set selected_profiles
 set requested_steps
-set all_steps brew sketchybar-lua sketchybar-fonts theme stow macos launchagents profiles
+set all_steps brew sketchybar-lua sketchybar-fonts theme stow macos btt launchagents profiles
 
 function usage
     echo "Usage: fish setup/bootstrap.fish [--only <step>]... [--profile <name>]..."
@@ -16,7 +16,7 @@ function usage
     echo "Without --only, run all base steps and any requested profiles."
     echo "--only <step>  Run only selected steps, once each in the order below."
     echo "--list-steps   List step names without changing anything."
-    echo "Steps: brew, sketchybar-lua, sketchybar-fonts, theme, stow, macos, launchagents, profiles"
+    echo "Steps: brew, sketchybar-lua, sketchybar-fonts, theme, stow, macos, btt, launchagents, profiles"
     echo "Dependencies are not run automatically; required tools must already be available."
     echo "With --only, --profile requires selecting the profiles step explicitly."
 end
@@ -262,6 +262,21 @@ if contains -- macos $selected_steps
         log_success "macOS defaults applied."
     else
         log_error "macOS setup script is missing or not executable: $script_dir/set-macos.sh"
+        exit 1
+    end
+end
+
+if contains -- btt $selected_steps
+    log_step "Apply BetterTouchTool settings"
+    if test -x "$script_dir/set-btt.sh"
+        if not bash "$script_dir/set-btt.sh"
+            log_error "BetterTouchTool setup failed."
+            exit 1
+        end
+
+        log_success "BetterTouchTool settings applied."
+    else
+        log_error "BetterTouchTool setup script is missing or not executable: $script_dir/set-btt.sh"
         exit 1
     end
 end
