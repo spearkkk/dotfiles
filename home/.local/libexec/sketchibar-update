@@ -200,10 +200,32 @@ def weather(payload):
     return result
 
 
+def read_weather_cache(name):
+    try:
+        return json.loads((Path.home() / 'Library/Caches/sketchibar' / name).read_text())
+    except (OSError, ValueError):
+        return None
+
+
+def write_weather_cache(name, value):
+    path = Path.home() / 'Library/Caches/sketchibar' / name
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(value))
+    except OSError as exc:
+        print(f'sketchibar-update: weather cache unavailable ({type(exc).__name__})', file=sys.stderr)
+
+
 def fetch_weather():
     location = run('/usr/bin/curl', '-q', '-fsS', '--connect-timeout', '3', '--max-time', '8',
                    'https://ipinfo.io/loc')
     match = re.fullmatch(r'(-?\d+(?:\.\d+)?),\s*(-?\d+(?:\.\d+)?)', location)
+    stale_location = not (match and -90 <= float(match[1]) <= 90 and -180 <= float(match[2]) <= 180)
+    if stale_location:
+        location = read_weather_cache('location.json')
+        match = re.fullmatch(r'(-?\d+(?:\.\d+)?),\s*(-?\d+(?:\.\d+)?)', location) if isinstance(location, str) else None
+    else:
+        write_weather_cache('location.json', location)
     if not match or not (-90 <= float(match[1]) <= 90 and -180 <= float(match[2]) <= 180):
         raise ValueError('location lookup failed')
     url = ('https://api.open-meteo.com/v1/forecast?latitude=' + match[1] + '&longitude=' + match[2]
@@ -211,9 +233,11 @@ def fetch_weather():
            + '&daily=temperature_2m_min,temperature_2m_max&hourly=precipitation_probability'
            + '&wind_speed_unit=ms&timezone=auto&forecast_days=1')
     payload = json.loads(run('/usr/bin/curl', '-q', '-fsS', '--connect-timeout', '3', '--max-time', '8', url))
-    if not isinstance(payload, dict) or not isinstance(payload.get('current'), dict):
+    if (not isinstance(payload, dict) or not isinstance(payload.get('current'), dict)
+            or not number(payload['current'].get('temperature_2m'))):
         raise ValueError('invalid weather response')
-    return payload
+    write_weather_cache('weather.json', payload)
+    return payload, stale_location
 
 
 def render(values, binary):
@@ -240,11 +264,20 @@ def system_lock(kind='system'):
 def main():
     mode = sys.argv[1] if len(sys.argv) > 1 else 'system'
     if mode == 'weather':
-        try:
-            values = weather(fetch_weather())
-        except (ValueError, TypeError, KeyError) as exc:
-            print(f'sketchibar-update: weather unavailable ({type(exc).__name__})', file=sys.stderr)
-            values = weather({})
+        with system_lock('weather'):
+            try:
+                payload, stale = fetch_weather()
+            except (ValueError, TypeError, KeyError) as exc:
+                print(f'sketchibar-update: weather unavailable ({type(exc).__name__})', file=sys.stderr)
+                payload = read_weather_cache('weather.json')
+                stale = True
+            values = weather(payload if isinstance(payload, dict) else {})
+            for value in values.values():
+                value['label.color'] = '0xff4a6e86' if stale else '0xffc6d8e4'
+                if stale:
+                    value['icon.color'] = '0xff4a6e86'
+            render(values, str(Path.home() / '.local/bin/sketchibar'))
+        return
     elif mode == 'system':
         with system_lock():
             values = battery(run('/usr/bin/pmset', '-g', 'batt'))

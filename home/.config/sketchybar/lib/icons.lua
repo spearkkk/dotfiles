@@ -7,7 +7,6 @@ return {
   square_rounded_letter_e = u(0xf5b2),
   square_rounded_letter_r = u(0xf5bf),
   marquee = u(0xec77),
-  wifi_off = u(0xecfa),
   square_rounded = u(0xf59a),
   square_rounded_minus = u(0xf63e),
   square_rounded_minus_2 = u(0xfc97),

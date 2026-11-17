@@ -104,6 +104,8 @@ class SketchibarTests(unittest.TestCase):
         self.assertLess(args.index("sketchibar.battery.trackpad"), args.index("sketchibar.battery.keyboard"))
         self.assertLess(args.index("sketchibar.battery.keyboard"), args.index("sketchibar.battery.time"))
         self.assertIn("update_freq=60", args)
+        system = args.index('sketchibar.system', args.index('--set', args.index('sketchibar.system')))
+        self.assertIn('update_freq=300', args[system:args.index('--subscribe', system)])
         self.assertIn("update_freq=1800", args)
         event = args.index('cafe_changed') if 'cafe_changed' in args else -1
         self.assertGreater(event, 0, 'register cross-bar Coffee change event')

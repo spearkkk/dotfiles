@@ -109,7 +109,7 @@ args+=(
   --set sketchibar.cafe.worker drawing=off updates=on update_freq=60 "script=$helper cafe"
   --subscribe sketchibar.cafe.worker cafe_changed system_woke
   --add item sketchibar.system left
-  --set sketchibar.system drawing=off update_freq=60 "script=$helper system"
+  --set sketchibar.system drawing=off update_freq=300 "script=$helper system"
   --subscribe sketchibar.system power_source_change system_woke
   --set sketchibar.weather.current update_freq=1800 "script=$helper weather"
   --subscribe sketchibar.weather.current system_woke wifi_change

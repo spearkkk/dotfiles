@@ -161,10 +161,9 @@ items.timestamp_time.callbacks.routine()
 assert(items.timestamp_time.values.label == '10 12 33', 'retain blinking time separators')
 os.date = real_date
 
-dofile(root .. 'items/wifi.lua')
 dofile(root .. 'items/settings.lua')
 dofile(root .. 'items/dim_toggle.lua')
-for _, name in ipairs({'wifi', 'settings', 'cafe', 'sound_output', 'dim_toggle'}) do
+for _, name in ipairs({'settings', 'cafe', 'sound_output', 'dim_toggle'}) do
   local opts = items[name].options
   local icon = type(opts.icon) == 'table' and opts.icon or {}
   assert(opts.width == 26, name .. ' uses the common icon cell width')

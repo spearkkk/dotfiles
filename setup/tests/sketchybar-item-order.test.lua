@@ -1,7 +1,7 @@
 local loaded = {}
 local names = {
   "aerospace", "todays", "timestamp", "pomodoro",
-  "input_source", "cafe", "dim_toggle", "settings", "wifi",
+  "input_source", "cafe", "dim_toggle", "settings",
   "sound_output", "media",
 }
 for _, name in ipairs(names) do
@@ -12,7 +12,7 @@ local index = {}
 for i, name in ipairs(loaded) do index[name] = i end
 -- Right-side items appear in reverse insertion order.
 local right_to_left = {
-  "timestamp", "pomodoro", "settings", "sound_output", "wifi",
+  "timestamp", "pomodoro", "settings", "sound_output",
   "input_source", "dim_toggle", "cafe", "media",
 }
 for i = 2, #right_to_left do

@@ -142,16 +142,20 @@ battery and weather
 in the lower row, aligned right. The main bar must use `margin=0` and
 `topmost=on` to sit above it (both are configured in the main bar; see the
 [approved baseline](share/docs/sketchibar-baseline.md)).
-Battery and wake-prevention time refresh every 60 seconds and on relevant system events;
+Battery refreshes every 5 minutes; wake-prevention time refreshes every 60 seconds.
+Both also refresh on relevant system events;
 weather refreshes every 30 minutes, on wake and on Wi-Fi changes. Weather uses
 IP-based location from ipinfo.io and Open-Meteo, with current-hour precipitation
 probability (including snow), today's low/high and wind in m/s.
-Missing weather values show `—`. Battery time is macOS's estimate;
-`↑` means time to full. The time item, including its icon and spacing, is hidden
+Missing weather values show `—`;
+when location or weather lookup fails, the last successful values are reused and
+all weather icons and labels are dimmed until a fresh lookup succeeds. Cached
+location and weather are stored in `~/Library/Caches/sketchibar/`.
+Battery time is macOS's estimate; `↑` means time to full. The time item, including its icon and spacing, is hidden
 when fully charged, zero, unavailable or invalid. Wi-Fi details are not collected.
 The same battery group shows Mac battery/time → connected keyboard → connected
 trackpad, using Tabler `keyboard` and `rectangle` icons. Peripheral values refresh
-with the 60-second system collector and on wake/power events. Bluetooth System
+with the 5-minute system collector and on wake/power events. Bluetooth System
 Profiler data identifies connected devices; Bluetooth HID registry data supplies
 missing battery values. Unknown/disconnected devices are hidden, never cached.
 There is one slot per device kind; ambiguous multiple keyboards or trackpads are

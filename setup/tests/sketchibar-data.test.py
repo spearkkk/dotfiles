@@ -66,6 +66,36 @@ class DataTests(unittest.TestCase):
         self.assertEqual(self.data.weather(payload)['sketchibar.weather.precip']['label'], '—')
         self.assertTrue(all(v['label'] == '—' for v in self.data.weather({}).values()))
 
+    def test_weather_cache_fallback_and_color_recovery(self):
+        with tempfile.TemporaryDirectory() as tmp, \
+             patch.object(self.data.Path, 'home', return_value=Path(tmp)), \
+             patch.object(self.data.sys, 'argv', ['sketchibar-update', 'weather']), \
+             patch.object(self.data, 'render') as render:
+            forecast = json.dumps(self.forecast())
+            for responses, dim in [(['37.5,127.0', forecast], False),
+                                   (['', forecast], True),
+                                   (['', ''], True),
+                                   (['37.5,127.0', forecast], False)]:
+                with patch.object(self.data, 'run', side_effect=responses):
+                    self.data.main()
+                values = render.call_args.args[0]
+                self.assertEqual(values['sketchibar.weather.current']['label'], '18° (17°)')
+                for value in values.values():
+                    self.assertEqual(value['label.color'], '0xff4a6e86' if dim else '0xffc6d8e4')
+                    if dim:
+                        self.assertEqual(value['icon.color'], '0xff4a6e86')
+                    else:
+                        self.assertNotEqual(value['icon.color'], '0xff4a6e86')
+
+    def test_weather_failure_without_cache_shows_missing_values(self):
+        with tempfile.TemporaryDirectory() as tmp, \
+             patch.object(self.data.Path, 'home', return_value=Path(tmp)), \
+             patch.object(self.data.sys, 'argv', ['sketchibar-update', 'weather']), \
+             patch.object(self.data, 'run', return_value=''), \
+             patch.object(self.data, 'render') as render:
+            self.data.main()
+            self.assertTrue(all(v['label'] == '—' for v in render.call_args.args[0].values()))
+
     def test_battery_hides_meaningless_times_and_restores_valid_time(self):
         for raw in ('no battery', '82%; charging; 0:00 remaining',
                     '82%; discharging; 0:00 remaining', '100%; charged; 0:00 remaining',
