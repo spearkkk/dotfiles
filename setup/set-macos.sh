@@ -99,6 +99,10 @@ defaults write com.apple.spaces spans-displays -bool true
 # Crash Reporter: disable crash report dialogs.
 defaults write com.apple.CrashReporter DialogType none
 
+# Power: do not dim the display or throttle on battery.
+sudo pmset -b lessbright 0
+sudo pmset -b lowpowermode 0
+
 # Restart affected services so most settings apply immediately.
 killall Dock >/dev/null 2>&1 || true
 killall Finder >/dev/null 2>&1 || true
