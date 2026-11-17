@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>bundleid</key><string>dev.spearkkk.tap-tmux</string>
+  <key>name</key><string>tap-tmux</string>
+  <key>description</key><string>Fuzzy search tmux projects and jump to a pane in Ghostty.</string>
+  <key>createdby</key><string>spearkkk</string>
+  <key>version</key><string>0.1.2</string>
+  <key>disabled</key><false/>
+  <key>objects</key><array>
+    <dict>
+      <key>uid</key><string>TAP-TMUX-SEARCH</string>
+      <key>type</key><string>alfred.workflow.input.scriptfilter</string>
+      <key>version</key><integer>3</integer>
+      <key>config</key><dict>
+        <key>keyword</key><string>tmx</string>
+        <key>title</key><string>Search tmux projects</string>
+        <key>subtext</key><string>Search project, branch, session, window or program</string>
+        <key>runningsubtext</key><string>Finding tmux panes…</string>
+        <key>script</key><string>exec ./tap-tmux search "$1"</string>
+        <key>scriptfile</key><string></string>
+        <key>type</key><integer>0</integer>
+        <key>scriptargtype</key><integer>1</integer>
+        <key>escaping</key><integer>0</integer>
+        <key>argumenttype</key><integer>1</integer>
+        <key>argumenttrimmode</key><integer>0</integer>
+        <key>argumenttreatemptyqueryasnil</key><false/>
+        <key>withspace</key><true/>
+        <key>alfredfiltersresults</key><false/>
+        <key>queuemode</key><integer>1</integer>
+        <key>queuedelaymode</key><integer>0</integer>
+        <key>queuedelayimmediatelyinitially</key><true/>
+      </dict>
+    </dict>
+    <dict>
+      <key>uid</key><string>TAP-TMUX-ACTIVATE</string>
+      <key>type</key><string>alfred.workflow.action.script</string>
+      <key>version</key><integer>2</integer>
+      <key>config</key><dict>
+        <key>script</key><string>exec ./tap-tmux activate "$1"</string>
+        <key>scriptfile</key><string></string>
+        <key>type</key><integer>0</integer>
+        <key>scriptargtype</key><integer>1</integer>
+        <key>escaping</key><integer>0</integer>
+        <key>concurrently</key><false/>
+      </dict>
+    </dict>
+  </array>
+  <key>connections</key><dict>
+    <key>TAP-TMUX-SEARCH</key><array><dict>
+      <key>destinationuid</key><string>TAP-TMUX-ACTIVATE</string>
+      <key>modifiers</key><integer>0</integer>
+      <key>modifiersubtext</key><string></string>
+      <key>vitoclose</key><false/>
+    </dict></array>
+  </dict>
+  <key>uidata</key><dict>
+    <key>TAP-TMUX-SEARCH</key><dict><key>xpos</key><integer>100</integer><key>ypos</key><integer>100</integer></dict>
+    <key>TAP-TMUX-ACTIVATE</key><dict><key>xpos</key><integer>400</integer><key>ypos</key><integer>100</integer></dict>
+  </dict>
+  <key>readme</key><string>Type tmx to fuzzy search your local tmux server. Enter opens the selected pane in an existing Ghostty tmux terminal. Requires tmux, fzf and Ghostty AppleScript support. Allow Automation access to Ghostty when prompted. Build and installation: see the bundled README.</string>
+</dict></plist>
