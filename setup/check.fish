@@ -306,6 +306,10 @@ if not "$lua_bin" "$repo_root/setup/tests/sketchybar-icons.test.lua"
     mark_fail "Sketchybar icon tests failed"
 end
 
+if not env REPO_ROOT="$repo_root" "$lua_bin" "$repo_root/setup/tests/sketchybar-todays-label.test.lua"
+    mark_fail "Sketchybar todays label tests failed"
+end
+
 if not "$lua_bin" "$repo_root/setup/tests/sketchybar-cafe.test.lua"
     mark_fail "Sketchybar Coffee event tests failed"
 end

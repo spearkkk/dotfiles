@@ -9,7 +9,7 @@ local DETAIL_ITEM = "sketchibar.todays"
 local detail_binary = utils.shell_quote((os.getenv("HOME") or "") .. "/.local/bin/sketchibar")
 local CACHE_FILE = paths.calendar_cache
 local REQUEST_FILE = paths.calendar_refresh_request
-local LABEL_MAX_CHARS = 20
+local LABEL_MAX_CELLS = 30
 local BLINK_BG_ALPHA_DIM = 18
 local BLINK_BG_ALPHA_BRIGHT = 34
 local BLINK_BORDER_ALPHA_DIM = 55
@@ -65,27 +65,6 @@ local function state_for_event(evt)
     return "ongoing"
   end
   return "upcoming"
-end
-
-local function utf8_chars(s)
-  local out = {}
-  for _, cp in utf8.codes(s or "") do
-    out[#out + 1] = utf8.char(cp)
-  end
-  return out
-end
-
-local function trim_and_pad(s, max_chars)
-  local chars = utf8_chars(s)
-  local out = {}
-  local n = math.min(#chars, max_chars)
-  for i = 1, n do
-    out[#out + 1] = chars[i]
-  end
-  while #out < max_chars do
-    out[#out + 1] = " "
-  end
-  return table.concat(out, "")
 end
 
 local function split_trailing_paren_suffix(s)
@@ -283,7 +262,7 @@ local function apply_style()
   end
 
   local raw = string.format("%s  %s", next_event.start, next_event.title)
-  attrs.label = trim_and_pad(raw, LABEL_MAX_CHARS)
+  attrs.label = utils.fit_cells(raw, LABEL_MAX_CELLS)
   attrs["label.color"] = label_color
   attrs["background.border_width"] = border_width
   attrs["background.border_color"] = border_color

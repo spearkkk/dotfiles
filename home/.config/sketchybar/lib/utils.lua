@@ -31,6 +31,32 @@ function M.capture(cmd)
   return (out:gsub("%s+$", ""))
 end
 
+-- Wide (CJK/Hangul/fullwidth) glyphs take two cells, everything else one.
+local function char_cells(cp)
+  if (cp >= 0x1100 and cp <= 0x11FF) or (cp >= 0x3000 and cp <= 0x30FF)
+      or (cp >= 0x4E00 and cp <= 0x9FFF) or (cp >= 0xAC00 and cp <= 0xD7AF)
+      or (cp >= 0xFF00 and cp <= 0xFF60) then
+    return 2
+  end
+  return 1
+end
+
+-- Cut `s` to at most `max_cells` display cells, ending with "…" when truncated.
+function M.fit_cells(s, max_cells)
+  s = tostring(s or "")
+  local total = 0
+  for _, cp in utf8.codes(s) do total = total + char_cells(cp) end
+  if total <= max_cells then return s end
+  local out, used = {}, 0
+  for _, cp in utf8.codes(s) do
+    local cells = char_cells(cp)
+    if used + cells > max_cells - 1 then break end
+    out[#out + 1] = utf8.char(cp)
+    used = used + cells
+  end
+  return table.concat(out) .. "…"
+end
+
 function M.icon_width(min, max, ratio, fallback)
   local ok, displays = pcall(function() return Sbar.query("displays") end)
   if not ok or type(displays) ~= "table" then return fallback end
