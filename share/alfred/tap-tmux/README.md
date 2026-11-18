@@ -10,8 +10,9 @@ pane, program and branch; detached worktrees show a short commit and directory.
 Full paths and worktree directories are searchable without being displayed.
 For an unusual `--separate-git-dir` layout where Git does not record the original
 working directory, the canonical Git metadata directory supplies the project name.
-Multiple terms are ANDed and each uses fzf fuzzy matching, without extended
-query operators. Results are pane-level, including multiple panes per project.
+Multiple terms are ANDed and scored together by fzf in one pass. Query operators
+are treated as literal fuzzy-search characters. Results are pane-level, including
+multiple panes per project; tied scores retain session/window/pane order.
 Codex (OpenAI), Claude and Neovim have bundled result icons. Other programs and
 the workflow itself use the tmux icon. See `icons/SOURCES.md` in the installed
 workflow for icon sources and licensing.
@@ -41,8 +42,14 @@ local tmux server; remote SSH tmux servers and additional sockets are not search
 
 ## Behavior and limits
 
-- Search is on demand, with no daemon or persistent index. Git metadata is reused
-  for repeated current directories within one search.
+- Search is on demand, with no daemon or persistent index. Git queries are shared
+  across subdirectories of the same worktree and use at most four workers.
+  Repository identity is shared across linked worktrees, while branches remain
+  worktree-specific. Nested repositories and submodules keep separate identities.
+  Git failure affects only that directory's metadata, falling back to its name.
+- External commands have deadlines. Cancellation terminates their process group;
+  inherited output pipes may delay exit by at most another 200ms. SIGINT/SIGTERM
+  also cancels pending command work when Alfred terminates an older search.
 - Codex and Claude are identified using the current command and foreground process
   group on the pane's TTY. Unrecognized wrappers retain the tmux command name.
   Process arguments are inspected transiently, never written to logs or cache.

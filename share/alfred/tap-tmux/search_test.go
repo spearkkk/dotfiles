@@ -18,7 +18,9 @@ func TestSearchHundredPanes(t *testing.T) {
 	gitTest(t, repo, "init", "-b", "main")
 	var rows strings.Builder
 	for i := 0; i < 100; i++ {
-		fmt.Fprintf(&rows, "/tmp/test-socket\x1f$1\x1fpersonal\x1f@%d\x1f%d\x1fconfig\x1f%%%d\x1f0\x1ffish\x1f%s\x1f123\x1f/dev/tty%d\n", i, i, i, repo, i)
+		dir := filepath.Join(repo, fmt.Sprint(i))
+		os.Mkdir(dir, 0755)
+		fmt.Fprintf(&rows, "/tmp/test-socket\x1f$1\x1fpersonal\x1f@%d\x1f%d\x1fconfig\x1f%%%d\x1f0\x1ffish\x1f%s\x1f123\x1f/dev/tty%d\n", i, i, i, dir, i)
 	}
 	fixture := filepath.Join(root, "panes")
 	os.WriteFile(fixture, []byte(rows.String()), 0600)
@@ -36,7 +38,7 @@ func TestSearchHundredPanes(t *testing.T) {
 	if e != nil || len(f.Items) != 100 {
 		t.Fatalf("%v items=%d", e, len(f.Items))
 	}
-	t.Logf("100 panes: %s", elapsed)
+	t.Logf("100 panes in distinct directories: %s", elapsed)
 	// Timing is reported, not asserted: CI load and cold filesystem caches vary.
 }
 

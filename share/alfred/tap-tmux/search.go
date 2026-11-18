@@ -2,7 +2,9 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"sort"
@@ -113,15 +115,17 @@ func search(query string) (Feedback, error) {
 	// This snapshot is transient. Neither process arguments nor pane contents are persisted.
 	ps, _ := runInput("/bin/ps", "", 2*time.Second, "-axo", "pid=,ppid=,pgid=,tpgid=,tty=,args=")
 	processes := parseProcesses(ps)
-	cache := map[string]Project{}
+	paths := make([]string, len(panes))
+	for i, pane := range panes {
+		paths[i] = pane.Path
+	}
+	projects := collectProjects(commandContext, paths, newProjectLoader())
+	if err := commandContext.Err(); err != nil {
+		return Feedback{}, err
+	}
 	for i := range panes {
 		p := &panes[i]
-		proj, ok := cache[p.Path]
-		if !ok {
-			proj = projectFor(p.Path)
-			cache[p.Path] = proj
-		}
-		p.Project = proj
+		p.Project = projects[p.Path]
 		foreground := 0
 		for _, proc := range processes {
 			if proc.TTY == p.TTY && proc.TPGID > 0 {
@@ -168,18 +172,16 @@ func filterPanes(fzf, query string, panes []Pane) ([]Pane, error) {
 	if strings.TrimSpace(query) == "" {
 		return panes, nil
 	}
-	if len(strings.Fields(query)) > 1 {
-		return filterTerms(fzf, query, panes)
-	}
 	var input strings.Builder
 	for i, p := range panes {
 		hay := strings.Join([]string{p.Project.Name, p.Project.Root, p.Project.Branch, p.Path, p.SessionName, p.WindowName, p.Command, p.Program}, " ")
 		hay = strings.NewReplacer("\n", " ", "\r", " ", "\t", " ", "\x00", " ").Replace(hay)
-		fmt.Fprintf(&input, "%d\t%s\x00", i, hay)
+		fmt.Fprintf(&input, "%d\t%s \x00", i, hay)
 	}
-	out, e := runInput(fzf, input.String(), 2*time.Second, "--read0", "--print0", "--delimiter=\t", "--nth=2..", "--no-extended", "--filter="+query)
-	if e != nil && out == "" {
-		if strings.Contains(e.Error(), "exit status 1:") {
+	out, e := runInput(fzf, input.String(), 2*time.Second, "--read0", "--print0", "--delimiter=\t", "--nth=2..", "--extended", "--exact", "--tiebreak=index", "--filter="+fuzzyQuery(query))
+	if e != nil {
+		var exit *exec.ExitError
+		if errors.As(e, &exit) && exit.ExitCode() == 1 {
 			return []Pane{}, nil
 		}
 		return nil, e
@@ -198,16 +200,16 @@ func filterPanes(fzf, query string, panes []Pane) ([]Pane, error) {
 	return result, nil
 }
 
-func filterTerms(fzf, query string, panes []Pane) ([]Pane, error) {
-	result := panes
-	var e error
-	for _, term := range strings.Fields(query) {
-		result, e = filterPanes(fzf, term, result)
-		if e != nil || len(result) == 0 {
-			return result, e
-		}
+func fuzzyQuery(query string) string {
+	terms := strings.Fields(query)
+	// In fzf's exact mode, a leading quote switches a term back to fuzzy.
+	// It also shields leading !/^/|. A trailing escaped space shields $ and
+	// quotes from suffix operators; every candidate is padded with that space.
+	// Unlike shell syntax, fzf has no general backslash escape for operators.
+	for i, term := range terms {
+		terms[i] = "'" + term + "\\ "
 	}
-	return result, nil
+	return strings.Join(terms, " ")
 }
 
 type Process struct {

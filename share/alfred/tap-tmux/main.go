@@ -7,15 +7,32 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"os/signal"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"time"
 )
 
+var commandContext = context.Background()
+
 func runInput(name, input string, timeout time.Duration, args ...string) (string, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), timeout)
+	return runInputContext(commandContext, name, input, timeout, args...)
+}
+
+func runInputContext(parent context.Context, name, input string, timeout time.Duration, args ...string) (string, error) {
+	ctx, cancel := context.WithTimeout(parent, timeout)
 	defer cancel()
 	c := exec.CommandContext(ctx, name, args...)
+	c.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	c.Cancel = func() error {
+		err := syscall.Kill(-c.Process.Pid, syscall.SIGKILL)
+		if err == syscall.ESRCH {
+			return os.ErrProcessDone
+		}
+		return err
+	}
+	c.WaitDelay = 200 * time.Millisecond
 	c.Stdin = strings.NewReader(input)
 	// User fzf options and shell startup settings must not affect the protocol.
 	for _, v := range os.Environ() {
@@ -26,8 +43,12 @@ func runInput(name, input string, timeout time.Duration, args ...string) (string
 	var stderr bytes.Buffer
 	c.Stderr = &stderr
 	b, err := c.Output()
+	// A child may outlive a normally exited parent while holding stdout/stderr.
+	if c.Process != nil {
+		_ = syscall.Kill(-c.Process.Pid, syscall.SIGKILL)
+	}
 	if ctx.Err() != nil {
-		return "", fmt.Errorf("%s timed out", filepath.Base(name))
+		return "", fmt.Errorf("%s: %w", filepath.Base(name), ctx.Err())
 	}
 	if err != nil {
 		return string(b), fmt.Errorf("%s: %w: %s", filepath.Base(name), err, strings.TrimSpace(stderr.String()))
@@ -58,6 +79,9 @@ func tool(name string) (string, error) {
 }
 
 func main() {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	commandContext = ctx
 	if len(os.Args) < 2 {
 		fmt.Fprintln(os.Stderr, "usage: tap-tmux search [query] | activate <target>")
 		os.Exit(2)
