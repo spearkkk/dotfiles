@@ -226,7 +226,8 @@ local tests = {
   end},
   {"D01-D07/W03: focus, ID swap while visible and recovery", function()
     reset(); complete(allowed); visible(true,"2,3")
-    event("media_label","routine") -- consume one content tick, independent of display notifications
+    -- Skip the track-start pause, then consume one content tick independent of display notifications.
+    for _=1,7 do event("media_label","routine") end
     local label=refs.media_label.props.label
     local calendar_reads,media_reads=reads[calendar_path],reads[media_path]
     local log_count=#logs
@@ -241,7 +242,7 @@ local tests = {
     topology(allowed); visible(true,"2,3")
     assert(refs.media_label.props.label==label, "hide/show must preserve scroll position")
     event("media_label","routine")
-    assert(refs.media_label.props.label=="RIVATE_TRACK_abcdefghijk", "display callbacks must preserve next marquee tick")
+    assert(refs.media_label.props.label=="RIVATE_TRACK_abcdefghijklmnopqrstuvwxyz - ", "display callbacks must preserve next marquee tick")
   end},
   {"W03: hidden content updates render the newest track on recovery", function()
     reset(); complete(allowed)
@@ -250,7 +251,7 @@ local tests = {
     media(true,"NEW_PRIVATE_TRACK"); event("media_label","media_change")
     media_visible(false)
     topology(allowed); media_visible(true,"2,3")
-    assert(refs.media_label.props.label=="NEW_PRIVATE_TRACK - PRIV", "recovery rendered stale track")
+    assert(refs.media_label.props.label=="NEW_PRIVATE_TRACK - PRIVATE_ARTIST    ", "recovery rendered stale track")
   end},
   {"W02: malformed cache fields never reach the marquee decoder", function()
     reset(); complete(allowed)

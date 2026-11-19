@@ -10,10 +10,14 @@ local ITEM_ICON = "media_icon"
 local ITEM_GROUP = "media_group"
 local CACHE_TSV = paths.media_tsv
 local REQUEST_FILE = paths.media_refresh_request
-local LABEL_WIDTH = 200
-local SCROLL_WINDOW = 24
+local LABEL_WIDTH = 268
+local SCROLL_WINDOW = 42
 local SCROLL_SPACER = "    "
-local TICK_SECONDS = 1.2
+local TICK_SECONDS = 0.5
+local META_REFRESH_SECONDS = 6
+local META_REFRESH_TICKS = math.floor(META_REFRESH_SECONDS / TICK_SECONDS + 0.5)
+local TRACK_START_PAUSE_SECONDS = 3
+local TRACK_START_PAUSE_TICKS = math.floor(TRACK_START_PAUSE_SECONDS / TICK_SECONDS + 0.5)
 local SCROLL_PAUSE_SECONDS = 12
 local SCROLL_PAUSE_TICKS = math.floor(SCROLL_PAUSE_SECONDS / TICK_SECONDS + 0.5)
 local STALE_SECONDS = 30
@@ -100,7 +104,7 @@ local media_spacer = Sbar.add("item", "media_spacer", {
 local media_label = Sbar.add("item", ITEM_LABEL, {
   drawing = false,
   position = "right",
-  width = LABEL_WIDTH,
+  ["label.width"] = LABEL_WIDTH,
   ["icon.drawing"] = false,
   ["label.align"] = "left",
   label = "",
@@ -168,7 +172,7 @@ local function rebuild_scroll_source()
   scroll_width = 0
   for _, cp in utf8.codes(scroll_source) do
     local ch = utf8.char(cp)
-    local w = (cp < 128) and 1 or 2
+    local w = utils.char_cells(cp)
     scroll_chars[#scroll_chars + 1] = { ch = ch, w = w }
     scroll_width = scroll_width + w
   end
@@ -219,7 +223,7 @@ local function refresh_meta()
   if key ~= current_key then
     current_key = key
     scroll_index = 1
-    scroll_pause_ticks = 0
+    scroll_pause_ticks = TRACK_START_PAUSE_TICKS
   end
 
   is_playing = info.playing == true
@@ -313,7 +317,7 @@ local function on_media_tick(env)
   end
 
   routine_counter = routine_counter + 1
-  if routine_counter >= 5 then
+  if routine_counter >= META_REFRESH_TICKS then
     routine_counter = 0
     refresh_meta()
   end

@@ -21,7 +21,8 @@ assert(settings.defaults.padding_left == 4 and settings.defaults.padding_right =
 local colors = require('lib.colors')
 local capture = ''
 local utils = { capture = function() return capture end, set_alpha = function(color) return color end,
-  fit_cells = dofile(root .. 'lib/utils.lua').fit_cells }
+  fit_cells = dofile(root .. 'lib/utils.lua').fit_cells,
+  char_cells = dofile(root .. 'lib/utils.lua').char_cells }
 package.loaded['lib.utils'] = utils
 local items = {}
 Sbar = { add = function(_, name, options)
