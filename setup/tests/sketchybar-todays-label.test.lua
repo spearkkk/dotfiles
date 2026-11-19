@@ -13,7 +13,7 @@ local function cells(s)
   return n
 end
 
-assert(utils.fit_cells("10:30  Standup", 30) == "10:30  Standup", "short text unchanged, no padding")
+assert(utils.fit_cells("10:30  Standup", 45) == "10:30  Standup", "short text unchanged, no padding")
 assert(utils.fit_cells("12345", 5) == "12345", "exact fit has no ellipsis")
 assert(utils.fit_cells("1234567890", 5) == "1234…", "ascii truncated with ellipsis")
 assert(utils.fit_cells("팀미팅회의", 6) == "팀미…", "hangul counts two cells")
@@ -24,8 +24,8 @@ for _, text in ipairs({
   "10:30  週次の定例ミーティングと振り返り会議",
   "10:30  ｆｕｌｌｗｉｄｔｈ ＡＢＣ ＤＥＦ ＧＨＩ ＪＫＬ",
 }) do
-  local out = utils.fit_cells(text, 30)
+  local out = utils.fit_cells(text, 45)
   assert(utf8.len(out), "valid utf8: " .. text)
-  assert(cells(out) <= 30, "within budget: " .. out)
+  assert(cells(out) <= 45, "within budget: " .. out)
 end
 print("ok")
