@@ -227,7 +227,7 @@ local tests = {
   {"D01-D07/W03: focus, ID swap while visible and recovery", function()
     reset(); complete(allowed); visible(true,"2,3")
     -- Skip the track-start pause, then consume one content tick independent of display notifications.
-    for _=1,7 do event("media_label","routine") end
+    for _=1,4 do event("media_label","routine") end
     local label=refs.media_label.props.label
     local calendar_reads,media_reads=reads[calendar_path],reads[media_path]
     local log_count=#logs
