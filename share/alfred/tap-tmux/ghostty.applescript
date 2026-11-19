@@ -1,3 +1,11 @@
+on terminal_row(w, t, field_separator)
+  tell application "Ghostty"
+    set device_path to tty of t
+    if device_path is "" then return ""
+    return (id of w) & field_separator & (id of t) & field_separator & device_path & linefeed
+  end tell
+end terminal_row
+
 on run argv
   if application "Ghostty" is not running then error "Ghostty is not running. Open a tmux terminal in Ghostty first."
   set operation to item 1 of argv
@@ -11,9 +19,23 @@ on run argv
         repeat with w in windows
           set is_front to (id of w is front_id)
           if (pass_index is 1 and is_front) or (pass_index is 2 and not is_front) then
+            set preferred_ids to {}
+            set current_tab to selected tab of w
+            if current_tab is not missing value then
+              set current_terminal to focused terminal of current_tab
+              if current_terminal is not missing value then
+                set preferred_ids to {id of current_terminal}
+                set rows to rows & my terminal_row(w, current_terminal, field_separator)
+              end if
+              repeat with t in terminals of current_tab
+                if (id of t) is not in preferred_ids then
+                  set end of preferred_ids to id of t
+                  set rows to rows & my terminal_row(w, t, field_separator)
+                end if
+              end repeat
+            end if
             repeat with t in terminals of w
-              set device_path to tty of t
-              if device_path is not "" then set rows to rows & (id of w) & field_separator & (id of t) & field_separator & device_path & linefeed
+              if (id of t) is not in preferred_ids then set rows to rows & my terminal_row(w, t, field_separator)
             end repeat
           end if
         end repeat

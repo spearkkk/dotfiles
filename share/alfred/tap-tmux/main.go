@@ -103,7 +103,7 @@ func main() {
 		}
 		if err != nil {
 			fmt.Fprintln(os.Stderr, err)
-			notifyError()
+			notifyError(err)
 			os.Exit(1)
 		}
 	default:

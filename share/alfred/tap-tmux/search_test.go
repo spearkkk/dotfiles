@@ -20,7 +20,7 @@ func TestSearchHundredPanes(t *testing.T) {
 	for i := 0; i < 100; i++ {
 		dir := filepath.Join(repo, fmt.Sprint(i))
 		os.Mkdir(dir, 0755)
-		fmt.Fprintf(&rows, "/tmp/test-socket\x1f$1\x1fpersonal\x1f@%d\x1f%d\x1fconfig\x1f%%%d\x1f0\x1ffish\x1f%s\x1f123\x1f/dev/tty%d\n", i, i, i, dir, i)
+		fmt.Fprintf(&rows, "/tmp/test-socket\x1f$1\x1fpersonal\x1f@%d\x1f%d\x1fconfig\x1f%%%d\x1f0\x1ffish\x1f%s\x1f123\x1f/dev/tty%d\x1f456\x1f1700000000\x1f0\x1f\x1f\n", i, i, i, dir, i)
 	}
 	fixture := filepath.Join(root, "panes")
 	os.WriteFile(fixture, []byte(rows.String()), 0600)
@@ -43,7 +43,7 @@ func TestSearchHundredPanes(t *testing.T) {
 }
 
 func TestParsePanesAndTargets(t *testing.T) {
-	rows := "/tmp/socket\x1f$1\x1fpersonal\x1f@2\x1f2\x1fconfig\x1f%12\x1f1\x1ffish\x1f/tmp/한 글\x1f123\x1f/dev/ttys001\n"
+	rows := "/tmp/socket\x1f$1\x1fpersonal\x1f@2\x1f2\x1fconfig\x1f%12\x1f1\x1ffish\x1f/tmp/한 글\x1f123\x1f/dev/ttys001\x1f456\x1f1700000000\x1f0\x1f\x1f\n"
 	panes, err := parsePanes(rows)
 	if err != nil || len(panes) != 1 {
 		t.Fatalf("parse: %v %v", panes, err)
@@ -52,11 +52,14 @@ func TestParsePanesAndTargets(t *testing.T) {
 	if p.Path != "/tmp/한 글" || p.Pane != "%12" {
 		t.Fatal(p)
 	}
+	if p.ServerPID != 456 || p.ServerStart != 1700000000 {
+		t.Fatal("server identity missing", p.Target)
+	}
 	raw, _ := json.Marshal(p.Target)
 	if _, err := decodeTarget(string(raw)); err != nil {
 		t.Fatal(err)
 	}
-	for _, bad := range []string{`{}`, `{"socket":"/tmp/s","session":"oops","pane":"%1","window":"@1"}`, `{"socket":"/tmp/s","session":"$1","pane":"%1;kill","window":"@1"}`} {
+	for _, bad := range []string{`{}`, `{"socket":"/tmp/s","session":"$1","pane":"%1","window":"@1"}`, `{"socket":"/tmp/s","session":"oops","pane":"%1","window":"@1","server_pid":456,"server_start":1700000000}`, `{"socket":"/tmp/s","session":"$1","pane":"%1;kill","window":"@1","server_pid":456,"server_start":1700000000}`} {
 		if _, err := decodeTarget(bad); err == nil {
 			t.Fatal("accepted invalid target", bad)
 		}
@@ -161,8 +164,8 @@ func TestFuzzyAndAlfredResults(t *testing.T) {
 		t.Skip("fzf not installed")
 	}
 	panes := []Pane{
-		{Target: Target{Socket: "/tmp/s", Session: "$1", Window: "@1", Pane: "%1"}, SessionName: "personal", WindowName: "config", Path: "/tmp/dotfiles", Program: "Codex", Project: Project{Name: "dotfiles", Root: "/tmp/dotfiles", Branch: "main"}},
-		{Target: Target{Socket: "/tmp/s", Session: "$1", Window: "@2", Pane: "%2"}, SessionName: "work", WindowName: "api", Path: "/tmp/backend", Program: "Claude", Project: Project{Name: "backend", Root: "/tmp/backend", Branch: "fix/cache"}},
+		{Target: Target{Socket: "/tmp/s", Session: "$1", Window: "@1", Pane: "%1", ServerPID: 456, ServerStart: 1700000000}, SessionName: "personal", WindowName: "config", Path: "/tmp/dotfiles", Program: "Codex", Project: Project{Name: "dotfiles", Root: "/tmp/dotfiles", Branch: "main"}},
+		{Target: Target{Socket: "/tmp/s", Session: "$1", Window: "@2", Pane: "%2", ServerPID: 456, ServerStart: 1700000000}, SessionName: "work", WindowName: "api", Path: "/tmp/backend", Program: "Claude", Project: Project{Name: "backend", Root: "/tmp/backend", Branch: "fix/cache"}},
 	}
 	for q, want := range map[string]string{"dtf": "dotfiles", "cld": "backend", "bk cld": "backend"} {
 		found, e := filterPanes(fzf, q, panes)
@@ -175,7 +178,7 @@ func TestFuzzyAndAlfredResults(t *testing.T) {
 		t.Fatal(empty, e)
 	}
 	rows := feedback(panes).Items
-	if rows[0].Title != "dotfiles" || !strings.Contains(rows[0].Subtitle, "Codex") {
+	if rows[0].Title != "[dotfiles]" || !strings.Contains(rows[0].Subtitle, "Codex") {
 		t.Fatal(rows)
 	}
 	b, _ := json.Marshal(feedback(panes))

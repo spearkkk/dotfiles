@@ -14,16 +14,20 @@ import (
 )
 
 type Target struct {
-	Socket  string `json:"socket"`
-	Session string `json:"session"`
-	Window  string `json:"window"`
-	Pane    string `json:"pane"`
+	Socket      string `json:"socket"`
+	Session     string `json:"session"`
+	Window      string `json:"window"`
+	Pane        string `json:"pane"`
+	ServerPID   int    `json:"server_pid"`
+	ServerStart int64  `json:"server_start"`
 }
 type Pane struct {
 	Target
 	SessionName, WindowName, Command, Path, TTY, Program string
 	WindowIndex, PaneIndex, PID                          int
 	Project                                              Project
+	Dead                                                 bool
+	Title, Activity                                      string
 }
 type Item struct {
 	Title    string `json:"title"`
@@ -49,6 +53,9 @@ func decodeTarget(raw string) (Target, error) {
 	if !filepath.IsAbs(t.Socket) || strings.ContainsAny(t.Socket, "\x00\n") {
 		return t, fmt.Errorf("invalid tmux socket")
 	}
+	if t.ServerPID <= 0 || t.ServerStart <= 0 {
+		return t, fmt.Errorf("검색 결과의 서버 정보가 없습니다. tmx로 다시 검색하세요")
+	}
 	for _, id := range []struct{ s, prefix string }{{t.Session, "$"}, {t.Window, "@"}, {t.Pane, "%"}} {
 		if !strings.HasPrefix(id.s, id.prefix) || !idPattern.MatchString(strings.TrimPrefix(id.s, id.prefix)) {
 			return t, fmt.Errorf("invalid tmux target")
@@ -64,21 +71,34 @@ func parsePanes(raw string) ([]Pane, error) {
 			continue
 		}
 		f := strings.Split(row, "\x1f")
-		if len(f) != 12 {
+		if len(f) != 17 {
 			return nil, fmt.Errorf("unexpected tmux pane format")
 		}
 		wi, e1 := strconv.Atoi(f[4])
 		pi, e2 := strconv.Atoi(f[7])
 		pid, e3 := strconv.Atoi(f[10])
+		// tmux clears pane_pid after exit while retaining the pane and its output.
+		if f[14] == "1" && f[10] == "" {
+			pid = 0
+			e3 = nil
+		}
 		if e1 != nil || e2 != nil || e3 != nil {
 			return nil, fmt.Errorf("invalid pane indices")
 		}
-		t := Target{f[0], f[1], f[3], f[6]}
+		serverPID, e4 := strconv.Atoi(f[12])
+		serverStart, e5 := strconv.ParseInt(f[13], 10, 64)
+		if e4 != nil || e5 != nil {
+			return nil, fmt.Errorf("invalid tmux server identity")
+		}
+		if f[14] != "0" && f[14] != "1" {
+			return nil, fmt.Errorf("invalid tmux pane state")
+		}
+		t := Target{Socket: f[0], Session: f[1], Window: f[3], Pane: f[6], ServerPID: serverPID, ServerStart: serverStart}
 		b, _ := json.Marshal(t)
 		if _, e := decodeTarget(string(b)); e != nil {
 			return nil, e
 		}
-		panes = append(panes, Pane{Target: t, SessionName: f[2], WindowName: f[5], WindowIndex: wi, PaneIndex: pi, Command: f[8], Path: f[9], PID: pid, TTY: f[11]})
+		panes = append(panes, Pane{Target: t, SessionName: f[2], WindowName: f[5], WindowIndex: wi, PaneIndex: pi, Command: f[8], Path: f[9], PID: pid, TTY: f[11], Dead: f[14] == "1", Title: f[15], Activity: f[16]})
 	}
 	sort.SliceStable(panes, func(i, j int) bool {
 		a, b := panes[i], panes[j]
@@ -93,7 +113,7 @@ func parsePanes(raw string) ([]Pane, error) {
 	return panes, nil
 }
 
-const paneFormat = "#{socket_path}\x1f#{session_id}\x1f#{session_name}\x1f#{window_id}\x1f#{window_index}\x1f#{window_name}\x1f#{pane_id}\x1f#{pane_index}\x1f#{pane_current_command}\x1f#{pane_current_path}\x1f#{pane_pid}\x1f#{pane_tty}"
+const paneFormat = "#{socket_path}\x1f#{session_id}\x1f#{session_name}\x1f#{window_id}\x1f#{window_index}\x1f#{window_name}\x1f#{pane_id}\x1f#{pane_index}\x1f#{pane_current_command}\x1f#{?pane_current_path,#{pane_current_path},#{pane_start_path}}\x1f#{pane_pid}\x1f#{pane_tty}\x1f#{pid}\x1f#{start_time}\x1f#{pane_dead}\x1f#{s/[\x01-\x1f\x7f]/ /:pane_title}\x1f#{@activity}"
 
 func search(query string) (Feedback, error) {
 	tmux, e := tool("tmux")
@@ -126,6 +146,10 @@ func search(query string) (Feedback, error) {
 	for i := range panes {
 		p := &panes[i]
 		p.Project = projects[p.Path]
+		if p.Dead {
+			p.Program = p.Command
+			continue
+		}
 		foreground := 0
 		for _, proc := range processes {
 			if proc.TTY == p.TTY && proc.TPGID > 0 {
@@ -144,15 +168,43 @@ func search(query string) (Feedback, error) {
 
 func feedback(panes []Pane) Feedback {
 	f := Feedback{Items: []Item{}}
-	for _, p := range panes {
+	ordered := append([]Pane(nil), panes...)
+	// Stable partition keeps fuzzy rank within live and retained-dead groups.
+	sort.SliceStable(ordered, func(i, j int) bool { return !ordered[i].Dead && ordered[j].Dead })
+	for _, p := range ordered {
 		arg, _ := json.Marshal(p.Target)
-		sub := fmt.Sprintf("%s › %s:%d › pane %d · %s", p.SessionName, p.WindowName, p.WindowIndex, p.PaneIndex, p.Program)
-		if p.Project.Branch != "" {
-			sub += " · " + p.Project.Branch
+		title := "[" + workingDirectoryLeaf(p) + "]"
+		details := []string{}
+		if task := taskTitle(p); task != "" {
+			title += " " + displayTaskTitle(task)
 		}
-		f.Items = append(f.Items, Item{Title: p.Project.Name, Subtitle: sub, Arg: string(arg), Valid: true, Icon: programIcon(p.Program)})
+		if p.Program != "" {
+			details = append(details, p.Program)
+		}
+		if label := activityLabel(p.Activity); label != "" {
+			details = append(details, "["+label+"]")
+		}
+		if p.Project.Branch != "" {
+			details = append(details, "["+p.Project.Branch+"]")
+		}
+		details = append(details, fmt.Sprintf("[%s / %s:%d / pane %d]", p.SessionName, p.WindowName, p.WindowIndex, p.PaneIndex))
+		if p.Dead {
+			details = append(details, "[종료됨]")
+		}
+		f.Items = append(f.Items, Item{Title: title, Subtitle: strings.Join(details, " "), Arg: string(arg), Valid: true, Icon: programIcon(p.Program)})
 	}
 	return f
+}
+
+// Only states worth acting on are shown; working or unknown values stay silent.
+func activityLabel(activity string) string {
+	switch activity {
+	case "waiting":
+		return "입력 대기"
+	case "completed":
+		return "완료"
+	}
+	return ""
 }
 
 func programIcon(program string) *Icon {
@@ -174,7 +226,7 @@ func filterPanes(fzf, query string, panes []Pane) ([]Pane, error) {
 	}
 	var input strings.Builder
 	for i, p := range panes {
-		hay := strings.Join([]string{p.Project.Name, p.Project.Root, p.Project.Branch, p.Path, p.SessionName, p.WindowName, p.Command, p.Program}, " ")
+		hay := strings.Join([]string{p.Project.Name, p.Project.Root, p.Project.Branch, p.Path, p.SessionName, p.WindowName, p.Command, p.Program, taskTitle(p)}, " ")
 		hay = strings.NewReplacer("\n", " ", "\r", " ", "\t", " ", "\x00", " ").Replace(hay)
 		fmt.Fprintf(&input, "%d\t%s \x00", i, hay)
 	}

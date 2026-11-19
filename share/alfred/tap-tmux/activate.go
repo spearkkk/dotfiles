@@ -51,23 +51,33 @@ func stateDir() (string, error) {
 type Client struct {
 	TTY, Session string
 	Activity     int64
+	ReadOnly     bool
 }
+
+const clientFormat = "#{client_tty}\t#{session_id}\t#{client_activity}\t#{client_readonly}"
 
 func parseClients(raw string) ([]Client, error) {
 	clients := []Client{}
-	for _, row := range strings.Split(strings.TrimSpace(raw), "\n") {
+	for _, row := range strings.Split(strings.TrimSuffix(raw, "\n"), "\n") {
 		if row == "" {
 			continue
 		}
 		fields := strings.Split(row, "\t")
-		if len(fields) != 3 {
+		if len(fields) != 4 {
 			return nil, fmt.Errorf("invalid tmux client response")
+		}
+		// Control-mode clients without a terminal cannot belong to Ghostty.
+		if fields[0] == "" {
+			continue
 		}
 		activity, err := strconv.ParseInt(fields[2], 10, 64)
 		if err != nil {
 			return nil, err
 		}
-		clients = append(clients, Client{fields[0], fields[1], activity})
+		if fields[3] != "0" && fields[3] != "1" {
+			return nil, fmt.Errorf("invalid tmux client read-only state")
+		}
+		clients = append(clients, Client{TTY: fields[0], Session: fields[1], Activity: activity, ReadOnly: fields[3] == "1"})
 	}
 	return clients, nil
 }
@@ -75,10 +85,10 @@ func parseClients(raw string) ([]Client, error) {
 func chooseExisting(terminals []GhosttyState, clients []Client, session string) (GhosttyState, error) {
 	var selected GhosttyState
 	bestActivity := int64(-1)
-	// Prefer a terminal already attached to the selected session.
+	// Prefer a writable terminal already attached to the selected session.
 	for _, terminal := range terminals {
 		for _, client := range clients {
-			if terminal.TTY == client.TTY && client.Session == session && client.Activity > bestActivity {
+			if !client.ReadOnly && terminal.TTY == client.TTY && client.Session == session && client.Activity > bestActivity {
 				selected, bestActivity = terminal, client.Activity
 			}
 		}
@@ -86,15 +96,24 @@ func chooseExisting(terminals []GhosttyState, clients []Client, session string) 
 	if bestActivity >= 0 {
 		return selected, nil
 	}
-	// Ghostty inventory puts its front window first. Reuse the first eligible terminal.
+	// Inventory prioritizes the front window, then the selected tab's focused
+	// terminal, its other splits, and finally hidden tabs. Reuse the first match.
+	readOnlyAvailable := false
 	for _, terminal := range terminals {
 		for _, client := range clients {
 			if terminal.TTY == client.TTY {
+				if client.ReadOnly {
+					readOnlyAvailable = true
+					continue
+				}
 				return terminal, nil
 			}
 		}
 	}
-	return GhosttyState{}, fmt.Errorf("열려 있는 Ghostty 창에서 이 서버에 연결된 tmux 클라이언트를 찾을 수 없습니다. Ghostty에서 tmux에 연결한 뒤 다시 선택하세요")
+	if readOnlyAvailable {
+		return GhosttyState{}, fmt.Errorf("기존 Ghostty tmux 터미널이 모두 읽기 전용입니다. 입력 가능한 기존 터미널이 필요합니다. 새 탭이나 창은 열지 않습니다")
+	}
+	return GhosttyState{}, fmt.Errorf("사용할 수 있는 Ghostty tmux 터미널이 없습니다. 새 탭이나 창은 열지 않습니다")
 }
 
 func existingGhostty() ([]GhosttyState, error) {
@@ -121,17 +140,55 @@ func existingGhostty() ([]GhosttyState, error) {
 }
 
 func verifyTarget(tmux string, t Target) error {
-	out, e := runInput(tmux, "", 2*time.Second, "-S", t.Socket, "list-panes", "-s", "-t", t.Session, "-F", "#{session_id}\t#{window_id}\t#{pane_id}")
+	out, e := runInput(tmux, "", 2*time.Second, "-S", t.Socket, "list-panes", "-s", "-t", t.Session, "-F", "#{pid}\t#{start_time}\t#{session_id}\t#{window_id}\t#{pane_id}")
 	if e != nil {
 		return fmt.Errorf("tmux 작업이 종료되었거나 서버에 연결할 수 없습니다: %w", e)
 	}
 	want := t.Session + "\t" + t.Window + "\t" + t.Pane
 	for _, row := range strings.Split(strings.TrimSpace(out), "\n") {
-		if row == want {
+		fields := strings.SplitN(row, "\t", 3)
+		if len(fields) != 3 {
+			return fmt.Errorf("invalid tmux verification response")
+		}
+		if fields[0] != strconv.Itoa(t.ServerPID) || fields[1] != strconv.FormatInt(t.ServerStart, 10) {
+			return staleServerError()
+		}
+		if fields[2] == want {
 			return nil
 		}
 	}
 	return fmt.Errorf("선택한 pane이 더 이상 존재하지 않습니다. tmx로 다시 검색하세요")
+}
+
+func staleServerError() error {
+	return fmt.Errorf("tmux 서버가 재시작되었습니다. tmx로 다시 검색하세요")
+}
+
+func switchTarget(tmux string, t Target, state GhosttyState) error {
+	// Check inside the same server command that performs the switch. A restart
+	// between verifyTarget and this call must not select reused IDs in a new server.
+	condition := fmt.Sprintf("#{&&:#{==:#{pid},%d},#{==:#{start_time},%d}}", t.ServerPID, t.ServerStart)
+	commands := []string{}
+	for _, args := range [][]string{
+		{"switch-client", "-c", state.TTY, "-t", t.Session},
+		{"select-window", "-t", t.Session + ":" + t.Window},
+		{"select-pane", "-t", t.Pane},
+	} {
+		quoted := make([]string, len(args))
+		for i, arg := range args {
+			quoted[i] = shellQuote(arg)
+		}
+		commands = append(commands, strings.Join(quoted, " "))
+	}
+	const marker = "tap-tmux:server-identity-changed"
+	out, err := runInput(tmux, "", 2*time.Second, "-S", t.Socket, "if-shell", "-F", condition, strings.Join(commands, " ; "), "display-message -p "+shellQuote(marker))
+	if err != nil {
+		return err
+	}
+	if strings.TrimSpace(out) == marker {
+		return staleServerError()
+	}
+	return nil
 }
 
 func activate(raw string) error {
@@ -175,7 +232,7 @@ func activate(raw string) error {
 	if e != nil {
 		return e
 	}
-	out, e := runInput(tmux, "", 2*time.Second, "-S", t.Socket, "list-clients", "-F", "#{client_tty}\t#{session_id}\t#{client_activity}")
+	out, e := runInput(tmux, "", 2*time.Second, "-S", t.Socket, "list-clients", "-F", clientFormat)
 	if e != nil {
 		return e
 	}
@@ -191,19 +248,15 @@ func activate(raw string) error {
 	if e = verifyTarget(tmux, t); e != nil {
 		return e
 	}
-	for _, args := range [][]string{
-		{"switch-client", "-c", state.TTY, "-t", t.Session},
-		{"select-window", "-t", t.Session + ":" + t.Window},
-		{"select-pane", "-t", t.Pane},
-	} {
-		if _, e = runInput(tmux, "", 2*time.Second, append([]string{"-S", t.Socket}, args...)...); e != nil {
-			return e
-		}
+	if e = switchTarget(tmux, t, state); e != nil {
+		return e
 	}
 	_, e = ghostty("focus", state.Window, state.Terminal)
 	return e
 }
 
-func notifyError() {
-	_, _ = runInput("/usr/bin/osascript", "", 3*time.Second, "-e", `display notification "작업 이동에 실패했습니다. Alfred Workflow 디버거를 확인하세요." with title "tap-tmux"`)
+func notifyError(err error) {
+	_, _ = runInput("/usr/bin/osascript", "", 3*time.Second, "-e", `on run argv
+display notification (item 1 of argv) with title "tap-tmux"
+end run`, err.Error())
 }
