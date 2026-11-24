@@ -112,31 +112,7 @@ assert(cafe.values.icon == utf8.char(0xf59a) and cafe.values['icon.color'] == co
 print('PASS: workspace focus and caffeine state')
 
 utils.shell_quote = function(s) return "'" .. tostring(s):gsub("'", [['"'"']]) .. "'" end
-local output_device, mute = 'MacBook Pro Speakers', false
 utils.set_alpha = function(c) return c end
-utils.capture = function(cmd)
-  if cmd:find('command -v', 1, true) then return '/fake/SwitchAudioSource' end
-  if cmd:find('-t output -c', 1, true) then return output_device end
-  if cmd:find('-t output -a', 1, true) then return 'MacBook Pro Speakers\nAirPods\nAirPods\n' end
-  if cmd:find('osascript', 1, true) then return mute and '50,true' or '50,false' end
-  return ''
-end
-dofile(root .. 'items/sound_output.lua')
-local sound = items.sound_output
-assert(sound.options['popup.background.drawing'] == nil, 'speaker has no popup')
-assert(items['sound_output.device.1'] == nil, 'output device rows are removed')
-for _, case in ipairs({ {'MacBook Pro Speakers', icons.device_laptop},
-  {'Sony WH-1000XM5', icons.headphones}, {'AirPods', icons.device_airpods},
-  {'LG HDR 4K', icons.device_desktop}, {'Other USB speaker', icons.volume} }) do
-  output_device = case[1]; mute = false; sound.callbacks.routine()
-  assert(sound.values.icon == case[2], 'show output device: ' .. case[1])
-  mute = true; sound.callbacks.routine()
-  assert(sound.values.icon == icons.volume_off, 'mute overrides device: ' .. case[1])
-end
-for _, event in ipairs({'mouse.entered', 'mouse.exited', 'mouse.exited.global', 'mouse.clicked'}) do
-  assert(not sound.callbacks[event], 'speaker is a read-only indicator: ' .. event)
-end
-print('PASS: output-device and mute icons')
 
 local real_date = os.date
 local seconds = '32'
@@ -165,7 +141,7 @@ os.date = real_date
 
 dofile(root .. 'items/settings.lua')
 dofile(root .. 'items/dim_toggle.lua')
-for _, name in ipairs({'settings', 'cafe', 'sound_output', 'dim_toggle'}) do
+for _, name in ipairs({'settings', 'cafe', 'dim_toggle'}) do
   local opts = items[name].options
   local icon = type(opts.icon) == 'table' and opts.icon or {}
   assert(opts.width == 26, name .. ' uses the common icon cell width')

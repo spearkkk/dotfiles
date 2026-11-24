@@ -122,6 +122,24 @@ def collect_device_batteries():
     return device_batteries(bluetooth, hid)
 
 
+SOUND_DEVICES = (
+    (('wh-1000xm5', 'xm5', 'sony'), 0xeabd),
+    (('airpods',), 0xf5a9),
+    (('lg hdr 4k', 'lg hdr', 'lg'), 0xea89),
+    (('macbook pro', 'macbook', 'built-in', 'internal'), 0xeb64),
+)
+
+
+def sound(device, settings):
+    match = re.fullmatch(r'(\d{1,3}),(true|false)', settings.strip())
+    if not match:
+        return {'sketchibar.sound.level': item('—', chr(0xeb51), DIM)}
+    pct, muted = min(int(match[1]), 100), match[2] == 'true'
+    name = device.lower()
+    glyph = next((code for tokens, code in SOUND_DEVICES if any(t in name for t in tokens)), 0xeb51)
+    return {'sketchibar.sound.level': item(f'{pct}%', chr(0xf1c3 if muted else glyph), DIM if muted else GREEN)}
+
+
 def caffeine_pid():
     for pid in run('/usr/bin/pgrep', '-x', 'caffeinate').splitlines():
         if not pid.isdecimal():
@@ -284,6 +302,13 @@ def main():
             values.update(collect_device_batteries())
             render(values, str(Path.home() / '.local/bin/sketchibar'))
         return
+    elif mode == 'sound':
+        with system_lock('sound'):
+            settings = run('/usr/bin/osascript', '-e', 'set v to get volume settings',
+                           '-e', 'return (output volume of v as text) & "," & (output muted of v as text)')
+            device = run('/opt/homebrew/bin/SwitchAudioSource', '-t', 'output', '-c')
+            render(sound(device, settings), str(Path.home() / '.local/bin/sketchibar'))
+        return
     elif mode == 'cafe':
         # Separate lock/worker: Bluetooth collection cannot delay a toggle.
         with system_lock('cafe'):
@@ -292,7 +317,7 @@ def main():
             render(values, str(Path.home() / '.local/bin/sketchibar'))
         return
     else:
-        raise SystemExit('usage: sketchibar-update [system|cafe|weather]')
+        raise SystemExit('usage: sketchibar-update [system|cafe|weather|sound]')
     render(values, str(Path.home() / '.local/bin/sketchibar'))
 
 

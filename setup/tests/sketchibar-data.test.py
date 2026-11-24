@@ -139,6 +139,32 @@ class DataTests(unittest.TestCase):
         with patch.object(self.data, 'run', side_effect=['111\n222', '10', 'claude --resume x', '20', 'fish']):
             self.assertEqual(self.data.caffeine_pid(), '222')
 
+    def test_sound_shows_device_icon_and_volume_percentage(self):
+        for device, settings, glyph, color in [
+                ('Sony WH-1000XM5', '42,false', 0xeabd, self.data.GREEN),
+                ('AirPods Pro', '10,false', 0xf5a9, self.data.GREEN),
+                ('LG HDR 4K', '100,false', 0xea89, self.data.GREEN),
+                ('MacBook Pro Speakers', '0,false', 0xeb64, self.data.GREEN),
+                ('Other USB speaker', '55,false', 0xeb51, self.data.GREEN),
+                ('Sony WH-1000XM5', '42,true', 0xf1c3, self.data.DIM)]:
+            with self.subTest(device=device, settings=settings):
+                level = self.data.sound(device, settings)['sketchibar.sound.level']
+                self.assertEqual(level['label'], settings.split(',')[0] + '%')
+                self.assertEqual(level['icon'], chr(glyph))
+                self.assertEqual(level['icon.color'], color)
+        for bad in ('', 'missing value', '5,maybe', '-1,false'):
+            self.assertEqual(self.data.sound('x', bad)['sketchibar.sound.level']['label'], '—')
+
+    def test_sound_mode_collects_only_volume_and_output_device(self):
+        with patch.object(self.data.sys, 'argv', ['sketchibar-update', 'sound']), \
+             patch.object(self.data, 'system_lock'), \
+             patch.object(self.data, 'run', side_effect=['30,false', 'MacBook Pro Speakers']) as run, \
+             patch.object(self.data, 'render') as render:
+            self.data.main()
+        self.assertEqual([call.args[0] for call in run.call_args_list],
+                         ['/usr/bin/osascript', '/opt/homebrew/bin/SwitchAudioSource'])
+        self.assertEqual(set(render.call_args.args[0]), {'sketchibar.sound.level'})
+
     def test_system_mode_collects_only_batteries_without_cafe_wifi_or_audio(self):
         with patch.object(self.data.sys, 'argv', ['sketchibar-update', 'system']), \
              patch.object(self.data, 'system_lock'), \

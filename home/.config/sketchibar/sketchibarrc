@@ -54,6 +54,10 @@ args+=(--set sketchibar.battery.level icon.font.size=18)
 group sketchibar.battery sketchibar.battery.level sketchibar.battery.time \
       sketchibar.battery.keyboard sketchibar.battery.trackpad
 
+gap sketchibar.gap.sound
+item sketchibar.sound.level '' '—' 0xff68be92
+group sketchibar.sound sketchibar.sound.level
+
 gap sketchibar.gap.cafe
 item sketchibar.cafe.remaining '' '--' 0xff4a6e86
 group sketchibar.cafe sketchibar.cafe.remaining
@@ -108,6 +112,9 @@ args+=(
   --add item sketchibar.cafe.worker left
   --set sketchibar.cafe.worker drawing=off updates=on update_freq=60 "script=$helper cafe"
   --subscribe sketchibar.cafe.worker cafe_changed system_woke
+  --add item sketchibar.sound.worker left
+  --set sketchibar.sound.worker drawing=off update_freq=10 "script=$helper sound"
+  --subscribe sketchibar.sound.worker volume_change system_woke
   --add item sketchibar.system left
   --set sketchibar.system drawing=off update_freq=300 "script=$helper system"
   --subscribe sketchibar.system power_source_change system_woke

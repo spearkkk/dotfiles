@@ -2,7 +2,7 @@ local loaded = {}
 local names = {
   "aerospace", "todays", "timestamp", "pomodoro",
   "input_source", "cafe", "dim_toggle", "settings",
-  "sound_output", "media",
+  "media",
 }
 for _, name in ipairs(names) do
   package.preload["items." .. name] = function() loaded[#loaded + 1] = name end
@@ -12,7 +12,7 @@ local index = {}
 for i, name in ipairs(loaded) do index[name] = i end
 -- Right-side items appear in reverse insertion order.
 local right_to_left = {
-  "timestamp", "pomodoro", "settings", "sound_output",
+  "timestamp", "pomodoro", "settings",
   "input_source", "dim_toggle", "cafe", "media",
 }
 for i = 2, #right_to_left do

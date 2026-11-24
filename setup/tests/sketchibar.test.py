@@ -125,8 +125,8 @@ class SketchibarTests(unittest.TestCase):
         names = [args[i + 2] for i, arg in enumerate(args[:-2]) if arg == "--add"]
         self.assertLess(names.index("sketchibar.weather.wind"), names.index("sketchibar.battery.time"))
         self.assertFalse(any("sketchibar.wifi" in name for name in names))
-        self.assertFalse(any(name.startswith("sketchibar.sound") for name in names))
-        self.assertNotIn("sketchibar.gap.sound", names)
+        self.assertLess(names.index("sketchibar.battery.time"), names.index("sketchibar.sound.level"))
+        self.assertLess(names.index("sketchibar.sound.level"), names.index("sketchibar.cafe.remaining"))
         self.assertNotIn("sketchibar.sound.slider", names)
         self.assertFalse(any(args[i + 1] == "slider" for i, value in enumerate(args[:-1]) if value == "--add"))
         self.assertNotIn("mouse.clicked", args)
