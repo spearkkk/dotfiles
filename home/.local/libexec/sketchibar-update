@@ -146,7 +146,7 @@ def caffeine_pid():
             continue
         parent_pid = run('/bin/ps', '-o', 'ppid=', '-p', pid).strip()
         parent = run('/bin/ps', '-o', 'command=', '-p', parent_pid)
-        if 'claude --resume' not in parent:
+        if 'claude' not in parent:
             return pid
     return ''
 

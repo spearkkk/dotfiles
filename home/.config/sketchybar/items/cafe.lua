@@ -13,7 +13,7 @@ for pid in $(pgrep -x caffeinate 2>/dev/null); do
   ppid="$(ps -o ppid= -p "$pid" 2>/dev/null | tr -d ' ')"
   parent="$(ps -o command= -p "$ppid" 2>/dev/null)"
   case "$parent" in
-    *"claude --resume"*) continue ;;
+    *claude*) continue ;;
   esac
   echo "$pid"
   break

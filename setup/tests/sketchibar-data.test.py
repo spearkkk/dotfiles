@@ -135,8 +135,8 @@ class DataTests(unittest.TestCase):
         self.assertEqual([call.args for call in run.call_args_list], [('/usr/bin/pmset', '-g', 'assertions')])
         self.assertEqual(render.call_args.args[0]['sketchibar.cafe.remaining']['label'], '2m')
 
-    def test_caffeine_selection_ignores_claude_resume_processes(self):
-        with patch.object(self.data, 'run', side_effect=['111\n222', '10', 'claude --resume x', '20', 'fish']):
+    def test_caffeine_selection_ignores_claude_session_processes(self):
+        with patch.object(self.data, 'run', side_effect=['111\n222', '10', 'claude', '20', 'fish']):
             self.assertEqual(self.data.caffeine_pid(), '222')
 
     def test_sound_shows_device_icon_and_volume_percentage(self):
