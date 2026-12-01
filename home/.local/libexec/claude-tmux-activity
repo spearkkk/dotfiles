@@ -1,0 +1,9 @@
+#!/bin/sh
+# Claude Code hook entrypoint: forward a state to the tmux activity controller.
+# Hooks must never block or fail Claude, so every problem is a silent exit 0.
+state=${1:-}
+[ -n "${TMUX_PANE:-}" ] || exit 0
+controller="$HOME/.local/libexec/tmux-reconcile-pane-activity"
+[ -x "$controller" ] || exit 0
+"$controller" claude-event "$TMUX_PANE" "$state" >/dev/null 2>&1
+exit 0

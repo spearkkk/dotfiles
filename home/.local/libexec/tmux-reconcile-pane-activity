@@ -2,6 +2,7 @@
 
 operation=${1:-}
 target=${2:-}
+claude_state=${3:-}
 lock_name=tmux-pane-activity-lock
 lock_held=0
 status_dirty=0
@@ -14,12 +15,18 @@ notify_state=
 notify_token=
 
 usage() {
-  printf '%s\n' 'usage: tmux-reconcile-pane-activity reconcile-title PANE | reconcile-window WINDOW | reconcile-all | acknowledge-visible | command-done PANE' >&2
+  printf '%s\n' 'usage: tmux-reconcile-pane-activity reconcile-title PANE | reconcile-window WINDOW | reconcile-all | acknowledge-visible | command-done PANE | claude-event PANE working|waiting|completed|idle' >&2
   exit 64
 }
 
 case $operation in
   reconcile-title|reconcile-window|command-done) [ -n "$target" ] || usage ;;
+  claude-event)
+    # Hook callers pass $TMUX_PANE; reject anything else before it reaches tmux.
+    case $target in %[0-9]*) ;; *) usage ;; esac
+    case ${target#%} in *[!0-9]*) usage ;; esac
+    case $claude_state in working|waiting|completed|idle) ;; *) usage ;; esac
+    ;;
   reconcile-all|acknowledge-visible) ;;
   *) usage ;;
 esac
@@ -128,7 +135,7 @@ set_activity() {
     # Invalidate queued work on every transition, including silent recovery.
     tmux set-option -pu -t "$pane" @activity_nudge_token >/dev/null 2>&1 || :
     case "$operation:$desired" in
-      reconcile-title:waiting|reconcile-title:completed|command-done:completed)
+      reconcile-title:waiting|reconcile-title:completed|command-done:completed|claude-event:waiting|claude-event:completed)
         if ! is_focused "$pane" && [ -x "$HOME/.local/libexec/tmux-notify-pane-activity" ]; then
           token=$(/usr/bin/uuidgen 2>/dev/null) || return
           if tmux set-option -p -t "$pane" @activity_nudge_token "$token" >/dev/null 2>&1; then
@@ -167,6 +174,8 @@ reconcile_one() {
   pane=$1
   pane_exists "$pane" || return
   tmux set-option -pu -t "$pane" @activity_reconcile_pending >/dev/null 2>&1 || :
+  # Claude's pane title never changes with its state; its hooks own @activity.
+  [ "$(tmux show-options -pqv -t "$pane" @activity_source 2>/dev/null || :)" != claude ] || return
   title=$(tmux display-message -p -t "$pane" '#{pane_title}' 2>/dev/null) || return
   title_state=$(classify_title "$title")
   current=$(current_activity "$pane")
@@ -272,6 +281,19 @@ ROWS
     else
       set_activity "$target" completed
     fi
+    ;;
+  claude-event)
+    pane_exists "$target" || exit 0
+    if [ "$claude_state" = idle ]; then
+      tmux set-option -pu -t "$target" @activity_source >/dev/null 2>&1 || :
+    else
+      tmux set-option -p -t "$target" @activity_source claude >/dev/null 2>&1 || :
+    fi
+    desired=$claude_state
+    if [ "$desired" = completed ] && is_focused "$target"; then
+      desired=idle
+    fi
+    set_activity "$target" "$desired"
     ;;
 esac
 

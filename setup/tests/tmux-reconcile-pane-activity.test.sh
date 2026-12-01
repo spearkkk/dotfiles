@@ -39,6 +39,7 @@ case ${1:-} in
     case $last in
       @activity) value=${FAKE_ACTIVITY:-} ;;
       @activity_window) value=${FAKE_WINDOW_ACTIVITY:-} ;;
+      @activity_source) value=${FAKE_SOURCE:-} ;;
       *) value= ;;
     esac
     [ -n "$value" ] || exit 1
@@ -149,6 +150,69 @@ export FAKE_MUTATION_FAIL=1
 run_controller command-done %1 || true
 assert_called lock_release '^wait-for -U tmux-pane-activity-lock$'
 unset FAKE_MUTATION_FAIL
+
+# Claude hooks drive @activity directly; its title never reflects state.
+export FAKE_PANES=$'@1|%1|idle\n@1|%2|idle\n@2|%3|idle'
+export FAKE_CLIENTS='client|focused,UTF-8|@1|%1|0'
+export FAKE_ACTIVITY=idle
+run_controller claude-event %2 working
+assert_called claude_working 'set-option -p -t %2 @activity working'
+assert_called claude_source_marked 'set-option -p -t %2 @activity_source claude'
+
+export FAKE_ACTIVITY=working
+run_controller claude-event %2 waiting
+assert_called claude_waiting 'set-option -p -t %2 @activity waiting'
+assert_called claude_waiting_nudge 'set-option -p -t %2 @activity_nudge_token '
+
+run_controller claude-event %2 completed
+assert_called claude_completed_background 'set-option -p -t %2 @activity completed'
+
+run_controller claude-event %1 completed
+assert_called claude_completed_focused 'set-option -p -t %1 @activity idle'
+assert_not_called claude_completed_focused_no_nudge 'set-option -p -t %1 @activity_nudge_token '
+
+export FAKE_ACTIVITY=completed
+run_controller claude-event %2 idle
+assert_called claude_session_end 'set-option -p -t %2 @activity idle'
+assert_called claude_source_cleared 'set-option -pu -t %2 @activity_source'
+
+# Title reconcile must not reset a hook-driven state; other panes still reconcile.
+export FAKE_TITLE='✳ Task'
+export FAKE_ACTIVITY=working
+export FAKE_SOURCE=claude
+run_controller reconcile-title %2
+assert_not_called claude_title_skipped 'set-option -p -t %2 @activity'
+unset FAKE_SOURCE
+run_controller reconcile-title %2
+assert_called non_claude_title_reconciled 'set-option -p -t %2 @activity completed'
+export FAKE_PANES='@1|%1|idle'
+run_controller claude-event %404 working
+assert_not_called claude_stale_pane 'set-option -p'
+
+for bad in 'bogus working' '%2 bogus' '%2x working' '%;x working' ''; do
+  # shellcheck disable=SC2086
+  if "$controller" claude-event $bad >/dev/null 2>&1; then
+    echo "FAIL: claude-event accepted: $bad" >&2
+    exit 1
+  fi
+done
+
+# The hook helper is silent outside tmux and never fails Claude.
+helper="$repo_root/home/.local/libexec/claude-tmux-activity"
+[[ -x "$helper" ]]
+helper_home="$tmpdir/helper-home"
+mkdir -p "$helper_home/.local/libexec"
+cat >"$helper_home/.local/libexec/tmux-reconcile-pane-activity" <<'HELPER_CONTROLLER'
+#!/bin/sh
+printf '%s|%s|%s\n' "$1" "$2" "$3" >>"$HELPER_LOG"
+exit 1
+HELPER_CONTROLLER
+chmod +x "$helper_home/.local/libexec/tmux-reconcile-pane-activity"
+: >"$tmpdir/helper.log"
+env -u TMUX_PANE HOME="$helper_home" HELPER_LOG="$tmpdir/helper.log" "$helper" working
+[[ ! -s "$tmpdir/helper.log" ]]
+env HOME="$helper_home" HELPER_LOG="$tmpdir/helper.log" TMUX_PANE=%7 "$helper" waiting
+[[ $(cat "$tmpdir/helper.log") == 'claude-event|%7|waiting' ]]
 
 # Fish forwards long-command completion with an explicit pane ID.
 fish_home="$tmpdir/fish-home"

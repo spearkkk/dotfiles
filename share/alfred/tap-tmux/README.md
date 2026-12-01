@@ -81,7 +81,9 @@ local tmux server; remote SSH tmux servers and additional sockets are not search
   Process arguments are inspected transiently, never written to logs or cache.
 - The pane option `@activity` (set by the tmux activity hooks) is read in the same
   `list-panes` call. `waiting` and `completed` show as `[입력 대기]` / `[완료]` in the
-  subtitle; `working`, empty, or unknown values show nothing.
+  subtitle; `working`, empty, or unknown values show nothing. Codex state comes from
+  its pane title; Claude state comes from Claude Code hooks
+  (see `share/docs/claude-tmux-activity.md`).
 - Existing Ghostty terminals are matched to clients on the selected tmux server
   by TTY. Only writable clients are eligible. A writable terminal already on the target session is preferred (most recently
   active client when there are several). Otherwise the frontmost eligible Ghostty
